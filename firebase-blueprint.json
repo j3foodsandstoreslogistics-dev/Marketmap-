@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Extended user information for MarketMap Pro.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "marketer"] },
+        "status": { "type": "string", "enum": ["active", "locked", "pending"] },
+        "assignedAreaId": { "type": "string" },
+        "lastLocation": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" },
+            "timestamp": { "type": "string", "format": "date-time" }
+          }
+        },
+        "isInside": { "type": "boolean" }
+      },
+      "required": ["email", "role", "status"]
+    },
+    "Area": {
+      "title": "Strategic Area",
+      "description": "Geofenced area in Lagos.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "polygon": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "lat": { "type": "number" },
+              "lng": { "type": "number" }
+            }
+          }
+        },
+        "assignedMarketerId": { "type": "string" },
+        "branchWhatsApp": { "type": "string" },
+        "branchName": { "type": "string" }
+      },
+      "required": ["name", "polygon"]
+    },
+    "CheckIn": {
+      "title": "Attendance Record",
+      "description": "Logs for marketer clock-in/out.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "type": { "type": "string", "enum": ["in", "out"] },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "areaId": { "type": "string" }
+      },
+      "required": ["userId", "timestamp", "type"]
+    },
+    "Order": {
+      "title": "Customer Order",
+      "description": "Incoming request for logistics services.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "type": { "type": "string" },
+        "location": {
+          "type": "object",
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "assigned", "completed"] },
+        "areaId": { "type": "string" }
+      },
+      "required": ["customerName", "createdAt", "status"]
+    },
+    "Notification": {
+      "title": "System Alert",
+      "description": "Real-time messages for marketers.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["info", "warning", "alert"] },
+        "read": { "type": "boolean" },
+        "areaId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "createdAt", "read"]
+    },
+    "ActivityLog": {
+      "title": "Activity Log",
+      "description": "Audit trail for all user actions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "type": { "type": "string", "enum": ["login", "logout", "violation", "clock-in", "clock-out", "movement", "order"] },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "object",
+              "properties": {
+                "lat": { "type": "number" },
+                "lng": { "type": "number" }
+              }
+            },
+            "areaId": { "type": "string" },
+            "areaName": { "type": "string" },
+            "orderId": { "type": "string" },
+            "details": { "type": "string" }
+          }
+        }
+      },
+      "required": ["userId", "type", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles and roles."
+    },
+    "/areas/{areaId}": {
+      "schema": "Area",
+      "description": "Distribution zones."
+    },
+    "/checkins/{checkinId}": {
+      "schema": "CheckIn",
+      "description": "Clock-in and clock-out events."
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Incoming logistics requests."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Direct alerts for users."
+    },
+    "/logs/{logId}": {
+      "schema": "ActivityLog",
+      "description": "Track all operations."
+    }
+  }
+}

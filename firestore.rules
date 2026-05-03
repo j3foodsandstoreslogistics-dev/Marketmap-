@@ -1,0 +1,122 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isEmailVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Admin check: Requires a document in 'users' with role == 'admin'
+    // Bootstrapped admin: user email j3foodsandstores.logistics@gmail.com
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'j3foodsandstores.logistics@gmail.com' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    // --- Connection Test ---
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // --- User Profiles ---
+    match /users/{userId} {
+      // Users can always read their own profile. Admin can read any.
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      
+      function isValidUser(data) {
+        return data.keys().hasAll(['email', 'role', 'status']) &&
+               data.email is string && data.email.size() <= 256 &&
+               data.role in ['admin', 'marketer'] &&
+               data.status in ['active', 'locked', 'pending', 'revoked'] &&
+               (!('assignedAreaId' in data) || (data.assignedAreaId == null || data.assignedAreaId is string)) &&
+               (!('isInside' in data) || data.isInside is bool) &&
+               (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100));
+      }
+
+      // Allow Admin OR Self-Register
+      allow create: if (isAdmin() && isValidUser(incoming())) ||
+                    (isSignedIn() && request.auth.uid == userId && 
+                     isValidUser(incoming()) && (
+                       // Specific bootstrapped admin or demo admin
+                       (request.auth.token.email in ['j3foodsandstores.logistics@gmail.com', 'admin.demo@marketmap.pro'] && incoming().role == 'admin') ||
+                       // Standard marketer registration
+                       (incoming().role == 'marketer' && incoming().status == 'pending') ||
+                       // Any admin creation for HQ view
+                       (incoming().role == 'admin' && incoming().status == 'active')
+                     ));
+
+      allow update: if (isAdmin() && isValidUser(incoming())) ||
+                    (isSignedIn() && request.auth.uid == userId && 
+                     incoming().diff(existing()).affectedKeys().hasOnly(['lastLocation', 'isInside', 'displayName', 'status']) &&
+                     isValidUser(incoming()));
+    }
+
+    // --- Areas ---
+    match /areas/{areaId} {
+      allow read: if isSignedIn(); // All marketers need to see areas to know their bounds or list them
+      
+      function isValidArea(data) {
+        return data.keys().hasAll(['name', 'polygon']) &&
+               data.name is string && data.name.size() <= 100 &&
+               data.polygon is list && data.polygon.size() >= 3 && data.polygon.size() <= 50 &&
+               (!('branchWhatsApp' in data) || (data.branchWhatsApp is string && data.branchWhatsApp.size() <= 20)) &&
+               (!('branchName' in data) || (data.branchName is string && data.branchName.size() <= 100));
+      }
+
+      allow write: if isAdmin() && isValidId(areaId) && (request.method == 'delete' || isValidArea(incoming()));
+    }
+
+    // --- CheckIns ---
+    match /checkins/{checkinId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && request.query.limit <= 50 && resource.data.userId == request.auth.uid);
+
+      function isValidCheckIn(data) {
+        return data.keys().hasAll(['userId', 'timestamp', 'type', 'location']) &&
+               data.userId == request.auth.uid &&
+               data.timestamp == request.time &&
+               data.type in ['in', 'out'] &&
+               data.location.lat is number && data.location.lng is number &&
+               (!('areaId' in data) || (data.areaId == null || data.areaId is string));
+      }
+
+      allow create: if isSignedIn() && isValidId(checkinId) && isValidCheckIn(incoming());
+      allow update, delete: if false; // Immutable logs
+    }
+
+    // --- Orders ---
+    match /orders/{orderId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // --- Logs ---
+    match /logs/{logId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    // --- Notifications ---
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isSignedIn() && existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+  }
+}

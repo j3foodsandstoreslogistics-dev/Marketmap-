@@ -1,0 +1,12 @@
+{
+  "name": "MarketMap Pro",
+  "description": "Enterprise-grade FMCG distribution tool for Lagos with dynamic geofencing, real-time tracking, and automated WhatsApp ordering.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "Real-time Tracking",
+    "Dynamic Geofencing",
+    "WhatsApp Integration"
+  ]
+}
